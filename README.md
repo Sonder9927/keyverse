@@ -4,138 +4,165 @@
 
 A minimal, personal keyboard remapping tool for Windows, powered by AutoHotkey v2 and delivered as a standalone executable.
 
-[![Build](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml)
-[Download the latest release](https://github.com/Sonder9927/keyverse/releases/latest)
+Keyverse keeps a small, explicit set of mappings in one AutoHotkey script. It runs in the system tray, does not require AutoHotkey or any other runtime on the target machine, and does not collect, log, or transmit keyboard input.
 
-## Why Keyverse
+## Build Status & Latest Release
 
-Keyverse keeps the same keyboard language across macOS and Windows. It is intentionally small: a single AutoHotkey v2 script, a reproducible build, and one executable with no installer, runtime, or background service.
+[![Build and Release](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml)
 
-The project is personal by design. Mappings are explicit, reviewable, and versioned in Git. There is no GUI configuration layer, plugin system, telemetry, or network access.
+Download the latest published build from [GitHub Releases](https://github.com/Sonder9927/keyverse/releases/latest).
 
-## Status
+> The currently published `v0.1.0` release predates the core mappings below. The mappings are on `main` and are being validated before the release is refreshed.
 
-`v0.1.0` establishes the application framework and the automated build and release pipeline. No key mappings are enabled in this release. The mapping section in `src/keyverse.ahk` is intentionally empty until rules are defined.
+## Keyboard Layout
 
-## Requirements
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/keymap-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/keymap-light.svg">
+    <img alt="Keyverse navigation and modifier mappings" src="assets/keymap-light.svg" width="720">
+  </picture>
+</p>
 
-- Windows 10 or Windows 11, x64.
-- No AutoHotkey installation, compiler, Python, Node.js, or other runtime is required.
-- Administrator privileges are not required.
+Hold **Left Alt** to turn the right-hand home area into navigation and editing keys. Ctrl and Shift are preserved during navigation.
 
-## Download and run
+## Installation & Usage
 
-1. Open the [latest release](https://github.com/Sonder9927/keyverse/releases/latest).
-2. Download `keyverse.exe`.
-3. Double-click `keyverse.exe`.
+1. Download `keyverse.exe` from [Releases](https://github.com/Sonder9927/keyverse/releases/latest).
+2. Double-click the file.
+3. Keyverse starts in the system tray and the mappings take effect immediately.
 
-Keyverse starts in the notification area and applies its mappings automatically. The executable has no installer and does not write to the registry.
+No AutoHotkey installation, compiler, Python, Node.js, or other runtime is required.
 
-Each release also includes `SHA256SUMS.txt` for integrity verification.
+To start Keyverse at sign-in, place a shortcut to `keyverse.exe` in the startup folder. Open `shell:startup` with **Win + R** and put the shortcut there.
 
-## Tray menu
+To update, exit the running copy, download the new `keyverse.exe`, and replace the old file. The executable name never changes, so an existing startup shortcut keeps working.
+
+To uninstall, exit Keyverse and delete the executable and its startup shortcut. Keyverse does not install services, drivers, or registry entries.
+
+## Mappings
+
+### Modifier remapping
+
+| Input | Output |
+|---|---|
+| Caps Lock | Left Ctrl |
+| Shift + Caps Lock | Toggle Caps Lock |
+
+Caps Lock acts as Left Ctrl for press, hold, release, and combinations. Pressing it alone does not change the Caps Lock state. Shift + Caps Lock toggles the native Caps Lock state once per press; holding the combination does not repeat the toggle. The order matters: hold Shift first, then press Caps Lock. If Caps Lock is already held, pressing Shift keeps the Ctrl + Shift combination and does not toggle Caps Lock.
+
+The physical Left Ctrl and Right Ctrl keys keep their native behavior. When Caps Lock and a physical Ctrl are held together, releasing one does not release the other.
+
+### Navigation layer
+
+| Input | Output |
+|---|---|
+| Left Alt + H | Left |
+| Left Alt + J | Down |
+| Left Alt + K | Up |
+| Left Alt + L | Right |
+| Left Alt + U | Home |
+| Left Alt + I | Page Up |
+| Left Alt + O | Page Down |
+| Left Alt + P | End |
+
+### Editing layer
+
+| Input | Output |
+|---|---|
+| Left Alt + N | Backspace |
+| Left Alt + M | Delete |
+
+Navigation and editing keys repeat naturally when held. Left Alt is removed from the output, while Ctrl and Shift are preserved.
+
+## Modifier Combinations
+
+The layer follows one rule:
+
+```text
+Left Alt + Key              -> Mapped Key
+Left Alt + Shift + Key      -> Shift + Mapped Key
+Left Alt + Ctrl + Key       -> Ctrl + Mapped Key
+Left Alt + Ctrl + Shift + Key -> Ctrl + Shift + Mapped Key
+```
+
+Examples:
+
+| Input | Output |
+|---|---|
+| Left Alt + Shift + H | Shift + Left |
+| Left Alt + Ctrl + L | Ctrl + Right |
+| Left Alt + Ctrl + Shift + U | Ctrl + Shift + Home |
+| Caps Lock + Left Alt + H | Ctrl + Left |
+
+Caps Lock produces Left Ctrl, so it combines with the navigation layer in the same way as a physical Ctrl key.
+
+## Compatibility
+
+- Only **Left Alt** activates the navigation and editing layers.
+- Right Alt and AltGr keep their native behavior and do not activate the layer.
+- Combinations containing the Windows key are not intercepted.
+- Undefined Left Alt combinations keep their native behavior.
+- `Alt + Tab`, `Alt + Shift + Tab`, `Alt + F4`, `Alt + Space`, and `Alt + Enter` are not remapped.
+- The defined `Left Alt + H/J/K/L/U/I/O/P/N/M` combinations take priority over application shortcuts that use the same chords.
+- Keyverse runs without administrator privileges. Windows may block synthetic input to applications running elevated; this is a Windows security boundary, not a Keyverse feature.
+- Keyverse does not modify the registry, install a service or driver, record keystrokes, or make network requests.
+
+## Tray Controls
 
 Right-click the Keyverse tray icon to:
 
-- **Pause Hotkeys** — suspend all mappings.
-- **Resume Hotkeys** — re-enable mappings.
-- **Exit** — stop Keyverse.
+- **Pause Hotkeys** — suspend the mappings while leaving the program running.
+- **Resume Hotkeys** — re-enable the mappings.
+- **Exit** — release any synthetic modifier state and quit.
 
-The tray tooltip is always `Keyverse`.
+## Build & Development
 
-## Start with Windows
+The application source is [`src/keyverse.ahk`](src/keyverse.ahk). GitHub Actions builds it on a Windows runner with pinned upstream tools:
 
-1. Press `Win+R`, enter `shell:startup`, and press Enter.
-2. Create a shortcut to `keyverse.exe` in the Startup folder.
+- AutoHotkey v2.0.33, x64 base executable.
+- Official Ahk2Exe 1.1.37.02a2.
+- No UPX, MPRESS, or other executable packers.
+- `dist/keyverse.exe` and `dist/SHA256SUMS.txt` are build artifacts and are not committed.
 
-The executable file name remains `keyverse.exe` in every release, so an existing shortcut continues to work after an update.
+The workflow at [`.github/workflows/release.yml`](.github/workflows/release.yml) validates the script, compiles the standalone executable, verifies its PE architecture and version metadata, computes SHA-256, and uploads the artifact.
 
-## Update and uninstall
-
-To update, exit Keyverse, download the new `keyverse.exe`, and replace the old file. The Startup shortcut does not need to change.
-
-To uninstall, exit Keyverse, delete `keyverse.exe`, and remove its Startup shortcut. There are no services, drivers, or registry entries to clean up.
-
-## Key mappings
-
-All mappings live in [`src/keyverse.ahk`](src/keyverse.ahk), under the `Key mappings` section. Group related rules with a short comment so the file remains easy to review.
-
-This release contains no mappings. New rules should be added only when their behavior is explicitly defined; the framework does not invent defaults.
-
-## How it works
-
-The program is a small AutoHotkey v2 script:
-
-- `#Requires AutoHotkey v2.0` fixes the language version.
-- `#SingleInstance Force` prevents duplicate instances.
-- `Persistent()` keeps the tray application alive without busy loops or timers.
-- A custom tray menu provides pause, resume, and exit controls.
-- The script does not log input, access the network, or modify the registry.
-
-## Build and release
-
-Every push and pull request runs the Windows build workflow. It:
-
-1. Downloads pinned official AutoHotkey v2 and Ahk2Exe archives.
-2. Verifies each archive against a pinned SHA-256 digest.
-3. Validates `src/keyverse.ahk` with AutoHotkey's `/Validate` switch.
-4. Compiles `dist/keyverse.exe` with the x64 base and compression disabled.
-5. Checks the PE architecture, product name, and version metadata.
-6. Publishes the executable, its SHA-256 checksum, and a build artifact.
-
-A normal commit never creates a Release. A version tag that matches `vMAJOR.MINOR.PATCH` triggers a second job that publishes:
+Pushes and pull requests run build validation only. A version tag matching `vMAJOR.MINOR.PATCH` builds and publishes a GitHub Release with exactly:
 
 ```text
 keyverse.exe
 SHA256SUMS.txt
 ```
 
-The workflow uses the repository-scoped `GITHUB_TOKEN`; no personal access token is required. The release job is the only job with `contents: write` permission.
+The executable filename stays `keyverse.exe`; version and architecture are recorded in the file metadata, not the filename.
 
-### Change the mappings
+To change a mapping, edit the relevant section of `src/keyverse.ahk`, commit the change, and push it to `main` for a validation build. The script is intentionally organized as:
 
-1. Edit `src/keyverse.ahk`.
-2. Commit and push to `main`.
-3. Download the build artifact from the successful workflow run, or create a new version tag to publish a release.
+1. Runtime configuration
+2. Modifier remapping
+3. Navigation layer
+4. Editing layer
+5. Tray controls
 
-### Publish a version
+## Verify a Download
 
-```bash
-git tag -a v0.1.1 -m "Keyverse v0.1.1"
-git push origin v0.1.1
-```
-
-Use Semantic Versioning. The workflow rejects tags that do not match `vMAJOR.MINOR.PATCH`. Re-running a tag build updates the existing release assets instead of creating a duplicate release.
-
-## Verify a download
-
-In PowerShell:
+Each release includes `SHA256SUMS.txt`. On Windows PowerShell:
 
 ```powershell
 Get-FileHash .\keyverse.exe -Algorithm SHA256
 ```
 
-Or with the built-in certificate utility:
+Compare the result with the hash for `keyverse.exe` in `SHA256SUMS.txt`.
 
-```powershell
-certutil -hashfile .\keyverse.exe SHA256
-```
+## SmartScreen
 
-Compare the result with the first field in `SHA256SUMS.txt`. A matching digest confirms that the file is the one produced by the release workflow.
-
-## SmartScreen and antivirus
-
-`keyverse.exe` is not code-signed. Windows SmartScreen may show an unrecognized-app warning on first launch; use **More info → Run anyway** only after verifying the SHA-256 checksum. Some antivirus products may flag small, unsigned executables that install keyboard hooks. This is a false positive caused by the executable's legitimate hotkey functionality, but you should still verify the download source and checksum before running it.
-
-If that is not acceptable, build the executable yourself from the tagged source using the same workflow.
-
-## Upstream dependencies
-
-- [AutoHotkey v2.0.33](https://github.com/AutoHotkey/AutoHotkey/releases/tag/v2.0.33) — GNU General Public License v2.0.
-- [Ahk2Exe 1.1.37.02a2](https://github.com/AutoHotkey/Ahk2Exe/releases/tag/Ahk2Exe1.1.37.02a2) — Do What The F*ck You Want To Public License (WTFPL).
-
-The compiled executable contains the AutoHotkey v2 runtime. The upstream licenses continue to apply to those components; Keyverse's own source is MIT-licensed.
+`keyverse.exe` is unsigned. Windows SmartScreen may show a warning, and some antivirus products may flag a small AutoHotkey-compiled executable heuristically. If you trust the source and have verified the checksum, choose **More info** and **Run anyway**. Do not disable security software globally.
 
 ## License
 
 Keyverse is released under the [MIT License](LICENSE).
+
+Upstream components retain their own licenses:
+
+- [AutoHotkey](https://github.com/AutoHotkey/AutoHotkey) — GPL-2.0.
+- [Ahk2Exe](https://github.com/AutoHotkey/Ahk2Exe) — WTFPL.
