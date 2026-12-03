@@ -17,7 +17,7 @@ Two channels are available:
 | **Development Build** | Every successful push to `main` | [`keyverse.exe`](https://github.com/Sonder9927/keyverse/releases/download/nightly/keyverse.exe) · [release notes](https://github.com/Sonder9927/keyverse/releases/tag/nightly) |
 | **Stable Release** | Version tags only | [`keyverse.exe`](https://github.com/Sonder9927/keyverse/releases/latest/download/keyverse.exe) · [release notes](https://github.com/Sonder9927/keyverse/releases/latest) |
 
-The development build is a pre-release that tracks `main` and is replaced after each successful build. The stable release is created only from a version tag and is never overwritten by a branch push.
+The development build is a pre-release published under the fixed `nightly` tag. It tracks `main`, is replaced after each successful build, and never becomes the repository's Latest release. The stable release is created only from a version tag and is never overwritten by a branch push.
 
 > The stable `v0.1.0` release predates the core mappings below. The `nightly` development build contains them and is updated automatically.
 
