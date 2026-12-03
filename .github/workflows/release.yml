@@ -1,0 +1,262 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*.*.*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AUTOHOTKEY_VERSION: "2.0.33"
+  AHK2EXE_VERSION: "1.1.37.02a2"
+  AUTOHOTKEY_SHA256: "6764462eef507850500c372453841512da503d9bfdabe0130f8fb6ddc8af6b49"
+  AHK2EXE_SHA256: "c29b8c3a5124850d79fc9e66e2ca79677c377d7f31631ad3022ba159c5d9e3be"
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            if ($env:GITHUB_REF_NAME -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+              throw "Invalid release tag '$env:GITHUB_REF_NAME'. Expected vMAJOR.MINOR.PATCH."
+            }
+          }
+
+      - name: Download pinned build tools
+        id: tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:RUNNER_TEMP 'keyverse-tools'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+
+          $downloads = @(
+            @{
+              Name = 'AutoHotkey'
+              Url = "https://github.com/AutoHotkey/AutoHotkey/releases/download/v$env:AUTOHOTKEY_VERSION/AutoHotkey_$env:AUTOHOTKEY_VERSION.zip"
+              Sha256 = $env:AUTOHOTKEY_SHA256
+              Destination = Join-Path $tools 'autohotkey'
+            },
+            @{
+              Name = 'Ahk2Exe'
+              Url = "https://github.com/AutoHotkey/Ahk2Exe/releases/download/Ahk2Exe$env:AHK2EXE_VERSION/Ahk2Exe$env:AHK2EXE_VERSION.zip"
+              Sha256 = $env:AHK2EXE_SHA256
+              Destination = Join-Path $tools 'ahk2exe'
+            }
+          )
+
+          foreach ($item in $downloads) {
+            $archive = Join-Path $tools "$($item.Name).zip"
+            Write-Host "Downloading $($item.Name) from $($item.Url)"
+            & curl.exe --location --fail --silent --show-error --retry 5 --retry-delay 2 --retry-all-errors --output $archive $item.Url
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to download $($item.Name)."
+            }
+
+            $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $item.Sha256.ToLowerInvariant()) {
+              throw "SHA-256 mismatch for $($item.Name): expected $($item.Sha256), got $actual."
+            }
+
+            Expand-Archive -LiteralPath $archive -DestinationPath $item.Destination -Force
+          }
+
+          $ahk = Get-ChildItem -Path (Join-Path $tools 'autohotkey') -Recurse -Filter 'AutoHotkey64.exe' -File |
+            Select-Object -First 1
+          $compiler = Get-ChildItem -Path (Join-Path $tools 'ahk2exe') -Recurse -Filter 'Ahk2Exe.exe' -File |
+            Select-Object -First 1
+          if (-not $ahk) {
+            throw 'AutoHotkey64.exe was not found in the pinned AutoHotkey archive.'
+          }
+          if (-not $compiler) {
+            throw 'Ahk2Exe.exe was not found in the pinned Ahk2Exe archive.'
+          }
+
+          "ahk_exe=$($ahk.FullName)" >> $env:GITHUB_OUTPUT
+          "ahk2exe=$($compiler.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "AutoHotkey: $($ahk.FullName)"
+          Write-Host "Ahk2Exe: $($compiler.FullName)"
+
+      - name: Validate script
+        shell: pwsh
+        env:
+          AHK_EXE: ${{ steps.tools.outputs.ahk_exe }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = (Resolve-Path 'src/keyverse.ahk').Path
+          $stdout = Join-Path $env:RUNNER_TEMP 'ahk-validate.out'
+          $stderr = Join-Path $env:RUNNER_TEMP 'ahk-validate.err'
+          $process = Start-Process -FilePath $env:AHK_EXE `
+            -ArgumentList ('/ErrorStdOut /Validate "{0}"' -f $script) `
+            -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $process.WaitForExit(60000)) {
+            $process.Kill()
+            throw 'AutoHotkey validation timed out after 60 seconds.'
+          }
+          if (Test-Path -LiteralPath $stdout) { Get-Content -LiteralPath $stdout | Write-Host }
+          if (Test-Path -LiteralPath $stderr) { Get-Content -LiteralPath $stderr | Write-Host }
+          if ($process.ExitCode -ne 0) {
+            throw "AutoHotkey rejected src/keyverse.ahk (exit code $($process.ExitCode))."
+          }
+
+      - name: Compile standalone executable
+        shell: pwsh
+        env:
+          AHK_EXE: ${{ steps.tools.outputs.ahk_exe }}
+          AHK2EXE: ${{ steps.tools.outputs.ahk2exe }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+
+          $version = if ($env:RELEASE_TAG) {
+            $env:RELEASE_TAG.Substring(1)
+          } else {
+            "0.0.0-dev.$env:GITHUB_RUN_NUMBER"
+          }
+
+          $staged = Join-Path (Resolve-Path 'src').Path 'keyverse.release.ahk'
+          $metadata = @(
+            ''
+            ';@Ahk2Exe-SetName Keyverse'
+            ';@Ahk2Exe-SetProductName Keyverse'
+            ";@Ahk2Exe-SetVersion $version"
+            ';@Ahk2Exe-SetDescription A minimal personal keyboard remapping tool for Windows'
+            ';@Ahk2Exe-SetCopyright Copyright (c) 2026 Sonder M. W.'
+            ';@Ahk2Exe-SetCompanyName Keyverse'
+            ';@Ahk2Exe-SetOrigFilename keyverse.exe'
+          ) -join "`r`n"
+          $source = [IO.File]::ReadAllText((Resolve-Path 'src/keyverse.ahk').Path)
+          [IO.File]::WriteAllText(
+            $staged,
+            $source + "`r`n" + $metadata + "`r`n",
+            [Text.UTF8Encoding]::new($false)
+          )
+
+          try {
+            $output = Join-Path (Get-Location) 'dist/keyverse.exe'
+            $process = Start-Process -FilePath $env:AHK2EXE `
+              -ArgumentList ('/in "{0}" /out "{1}" /base "{2}" /compress 0 /silent verbose' -f $staged, $output, $env:AHK_EXE) `
+              -PassThru -NoNewWindow
+            if (-not $process.WaitForExit(120000)) {
+              $process.Kill()
+              throw 'Ahk2Exe timed out after 120 seconds.'
+            }
+            if ($process.ExitCode -ne 0) {
+              throw "Ahk2Exe failed with exit code $($process.ExitCode)."
+            }
+          } finally {
+            Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue
+          }
+
+          $exe = Join-Path (Get-Location) 'dist/keyverse.exe'
+          if (-not (Test-Path -LiteralPath $exe) -or (Get-Item -LiteralPath $exe).Length -lt 50000) {
+            throw 'The compiled executable is missing or unexpectedly small.'
+          }
+
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ([BitConverter]::ToUInt16($bytes, $peOffset + 4) -ne 0x8664) {
+            throw 'The compiled executable is not Windows x64.'
+          }
+
+          $info = (Get-Item -LiteralPath $exe).VersionInfo
+          if ($info.ProductName -ne 'Keyverse') {
+            throw "Unexpected product name: '$($info.ProductName)'."
+          }
+          if (-not $info.FileVersion.StartsWith(($version -split '-')[0])) {
+            throw "Unexpected file version: '$($info.FileVersion)'."
+          }
+
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText(
+            (Join-Path (Get-Location) 'dist/SHA256SUMS.txt'),
+            "$hash  keyverse.exe`n",
+            [Text.UTF8Encoding]::new($false)
+          )
+
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "EXE_SHA256=$hash" >> $env:GITHUB_ENV
+          Write-Host "Compiled Keyverse $version (x64)"
+          Write-Host "SHA-256: $hash"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keyverse-windows-x64
+          path: |
+            dist/keyverse.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        shell: pwsh
+        run: |
+          @(
+            "### Keyverse $env:VERSION"
+            ''
+            '- Target: Windows x64'
+            "- SHA-256: ``$env:EXE_SHA256``"
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keyverse-windows-x64
+          path: dist
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          test -s keyverse.exe
+          test -s SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          echo "Verified assets for ${GITHUB_REF_NAME}."
+
+      - name: Create or update release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/keyverse.exe dist/SHA256SUMS.txt --clobber
+            gh release edit "$tag" --title "Keyverse $tag"
+          else
+            gh release create "$tag" dist/keyverse.exe dist/SHA256SUMS.txt \
+              --title "Keyverse $tag" \
+              --generate-notes \
+              --verify-tag
+          fi
