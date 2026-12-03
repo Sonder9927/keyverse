@@ -6,13 +6,20 @@ A minimal, personal keyboard remapping tool for Windows, powered by AutoHotkey v
 
 Keyverse keeps a small, explicit set of mappings in one AutoHotkey script. It runs in the system tray, does not require AutoHotkey or any other runtime on the target machine, and does not collect, log, or transmit keyboard input.
 
-## Build Status & Latest Release
+## Build Status & Downloads
 
 [![Build and Release](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Sonder9927/keyverse/actions/workflows/release.yml)
 
-Download the latest published build from [GitHub Releases](https://github.com/Sonder9927/keyverse/releases/latest).
+Two channels are available:
 
-> The currently published `v0.1.0` release predates the core mappings below. The mappings are on `main` and are being validated before the release is refreshed.
+| Channel | Updated | Download |
+|---|---|---|
+| **Development Build** | Every successful push to `main` | [`keyverse.exe`](https://github.com/Sonder9927/keyverse/releases/download/nightly/keyverse.exe) · [release notes](https://github.com/Sonder9927/keyverse/releases/tag/nightly) |
+| **Stable Release** | Version tags only | [`keyverse.exe`](https://github.com/Sonder9927/keyverse/releases/latest/download/keyverse.exe) · [release notes](https://github.com/Sonder9927/keyverse/releases/latest) |
+
+The development build is a pre-release that tracks `main` and is replaced after each successful build. The stable release is created only from a version tag and is never overwritten by a branch push.
+
+> The stable `v0.1.0` release predates the core mappings below. The `nightly` development build contains them and is updated automatically.
 
 ## Keyboard Layout
 
@@ -28,7 +35,7 @@ Hold **Left Alt** to turn the right-hand home area into navigation and editing k
 
 ## Installation & Usage
 
-1. Download `keyverse.exe` from [Releases](https://github.com/Sonder9927/keyverse/releases/latest).
+1. Download `keyverse.exe` from either channel above.
 2. Double-click the file.
 3. Keyverse starts in the system tray and the mappings take effect immediately.
 
@@ -36,7 +43,7 @@ No AutoHotkey installation, compiler, Python, Node.js, or other runtime is requi
 
 To start Keyverse at sign-in, place a shortcut to `keyverse.exe` in the startup folder. Open `shell:startup` with **Win + R** and put the shortcut there.
 
-To update, exit the running copy, download the new `keyverse.exe`, and replace the old file. The executable name never changes, so an existing startup shortcut keeps working.
+To update, exit the running copy, download the new `keyverse.exe`, and replace the old file. The executable name never changes, so an existing startup shortcut keeps working. Development builds change after every successful `main` build; stable releases change only when a new version tag is pushed.
 
 To uninstall, exit Keyverse and delete the executable and its startup shortcut. Keyverse does not install services, drivers, or registry entries.
 
@@ -127,7 +134,9 @@ The application source is [`src/keyverse.ahk`](src/keyverse.ahk). GitHub Actions
 
 The workflow at [`.github/workflows/release.yml`](.github/workflows/release.yml) validates the script, compiles the standalone executable, verifies its PE architecture and version metadata, computes SHA-256, and uploads the artifact.
 
-Pushes and pull requests run build validation only. A version tag matching `vMAJOR.MINOR.PATCH` builds and publishes a GitHub Release with exactly:
+Every push to `main` validates, builds, and refreshes the `nightly` Development Build. Pull requests run build validation only. A version tag matching `vMAJOR.MINOR.PATCH` builds and publishes a stable GitHub Release. Stable releases are never modified by branch pushes.
+
+Both channels contain exactly:
 
 ```text
 keyverse.exe
